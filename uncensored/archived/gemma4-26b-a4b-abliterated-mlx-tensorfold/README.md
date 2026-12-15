@@ -1,9 +1,11 @@
 # Gemma 4 26B-A4B (abliterated, uncensored) — TensorFold
 
+**Status: 📦 archived.** Still startable from this folder.
+
 Run an **uncensored** Gemma 4 26B-A4B MoE on Apple Silicon with
 [TensorFold](https://github.com/ashhart/TensorFold) 0.5.0 (family `gemma4`).
 Text. The weights are a **locally self-quantised** 4-bit pack (not on Hugging
-Face) — see *Reproduce* below. Censored sibling: [`../../censored/gemma4-26b-a4b-mlx-tensorfold/`](../../censored/gemma4-26b-a4b-mlx-tensorfold/).
+Face) — see *Reproduce* below. Censored sibling: [`../../../censored/gemma4-26b-a4b-mlx-tensorfold/`](../../../censored/gemma4-26b-a4b-mlx-tensorfold/).
 
 **Port `:8094`** (reliability proxy; engine `:8104`). Do not bind `:8080` or the other model ports.
 

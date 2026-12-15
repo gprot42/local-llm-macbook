@@ -421,3 +421,11 @@ out/
 **/orcasaq-2-cyber-27b-uncensored-gguf-llamacpp/venv/
 **/orcasaq-2-cyber-27b-uncensored-gguf-llamacpp/.orcasaq_llama.log
 **/orcasaq-2-cyber-27b-uncensored-gguf-llamacpp/.orcasaq_proxy.log
+
+# DeepSeek-V4-Pro-Qwen3.5-9B Heretic (llama.cpp checkout+build + GGUF)
+**/deepseek-v4-pro-qwen35-9b-heretic-gguf-llamacpp/engine/
+**/deepseek-v4-pro-qwen35-9b-heretic-gguf-llamacpp/models/
+**/deepseek-v4-pro-qwen35-9b-heretic-gguf-llamacpp/venv/
+**/deepseek-v4-pro-qwen35-9b-heretic-gguf-llamacpp/.dsv4p9b_config
+**/deepseek-v4-pro-qwen35-9b-heretic-gguf-llamacpp/.dsv4p9b_llama.log
+**/deepseek-v4-pro-qwen35-9b-heretic-gguf-llamacpp/.dsv4p9b_proxy.log

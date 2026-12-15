@@ -1,49 +1,46 @@
 #!/usr/bin/env bash
-# 2_start_llama.sh — Serve OrcaSAQ-2 Cyber 27B Uncensored (GGUF) as an OpenAI API
-# via llama.cpp. Public API on :8090/v1 (loop proxy) -> engine on :8100.
+# 2_start_llama.sh — Serve DeepSeek-V4-Pro-Qwen3.5-9B Heretic (GGUF) as an OpenAI API
+# via llama.cpp. Public API on :8098/v1 (loop proxy) -> engine on :8108.
 # Run ./1_setup_download.sh first.
 #
-#   --port PORT       Public API port — the loop proxy (default: 8090)
-#   --engine-port N   llama-server port behind the proxy (default: 8100; ORCA_ENGINE_PORT)
-#   --host HOST       Bind host for the public port (default: 127.0.0.1; the engine stays loopback)
-#   --ctx N           Context window (default: 81920; ORCA_CTX env also works; card max 262144)
-#   --no-think        Reasoning off (default; ORCA_THINK=0) — direct tool calls, fastest
-#   --think           Reasoning on, capped at the default 2048-token budget (ORCA_THINK=1)
-#   --think-budget N  Reasoning on, capped at N tokens (-1 = unlimited; ORCA_THINK_BUDGET=N)
+#   --port PORT       Public API port — the loop proxy (default: 8098)
+#   --engine-port N   llama-server port behind the proxy (default: 8108)
+#   --host HOST       Bind host for the public port (default: 127.0.0.1)
+#   --ctx N           Context window (default: 81920; card max 262144)
+#   --no-think        Reasoning off (default) — direct tool calls
+#   --think           Reasoning on, capped at the default 2048-token budget
+#   --think-budget N  Reasoning on, capped at N tokens (-1 = unlimited)
 #   status | stop
 #
-# Sampling is the Qwen3.8 base preset (this is a Qwen3.8-27B fine-tune). Confirm
-# against the gated model card if OrcaSAQ recommends different values.
+# Non-thinking sampling is the Qwen3.5 preset used by the OrcaSAQ stack
+# (temp 0.7 / top_p 0.8 / top_k 20 / presence 1.5). This checkpoint is a
+# Qwen3.5-9B fine-tune, not a DeepSeek V4 architecture.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN="${SCRIPT_DIR}/engine/build/bin/llama-server"
-MODELS_DIR="${SCRIPT_DIR}/models"
-MODEL="${MODELS_DIR}/OrcaSAQ-2-27B-Uncensored.gguf"
-ALIAS=orcasaq/orca
+CONFIG="${SCRIPT_DIR}/.dsv4p9b_config"
+ALIAS="dsv4p9b/deepseek-v4-pro-qwen35-9b-heretic"
 HOST=127.0.0.1
-PORT=8090
-# loop_proxy.py owns the public port and forwards to llama-server on the engine
-# port. When the model has just repeated a call (same result a 2nd/3rd time with
-# no write/edit between, or the same call issued a 3rd time) it corrects in place:
-# replaces that result with a "[Harness] REFUSED" error quoting the original
-# output (plus a user-role directive from the 3rd repeat) and forwards, so the
-# turn continues without the user. It only ends a turn, without calling the
-# model, on the 4th identical result, the 6th issuance, or after 200 tool calls
-# (LOOP_MAX_ROUNDS). Streamed tokens pass through. Agentic terminal / security
-# workflows loop, and a prompt rule alone does not hold on a small local model.
-ENGINE_PORT="${ORCA_ENGINE_PORT:-8100}"
+PORT=8098
+ENGINE_PORT="${DSV4P_ENGINE_PORT:-8108}"
 PROXY="${SCRIPT_DIR}/loop_proxy.py"
-CTX="${ORCA_CTX:-81920}"
-SLOTS="${ORCA_SLOTS:-1}"
-CACHE_RAM="${ORCA_CACHE_RAM:-24576}"
-PRESENCE="${ORCA_PRESENCE:-1.5}"
-# Reasoning OFF by default for agentic use (see the Bonsai stack's README for the
-# measured reasons: unbounded thinking exhausts the output budget before the tool
-# call, and replayed reasoning_content grows context until compaction fails).
-THINK="${ORCA_THINK:-0}"
-THINK_BUDGET="${ORCA_THINK_BUDGET:-2048}"
+CTX="${DSV4P_CTX:-81920}"
+SLOTS="${DSV4P_SLOTS:-1}"
+CACHE_RAM="${DSV4P_CACHE_RAM:-8192}"
+PRESENCE="${DSV4P_PRESENCE:-1.5}"
+THINK="${DSV4P_THINK:-0}"
+THINK_BUDGET="${DSV4P_THINK_BUDGET:-2048}"
 CMD=start
+MODEL=""
+MMPROJ=""
+
+if [[ -f "${CONFIG}" ]]; then
+  # shellcheck disable=SC1090
+  source "${CONFIG}"
+  MODEL="${MODEL_PATH}"
+  MMPROJ="${MMPROJ_PATH:-}"
+fi
 
 args=("$@")
 for ((i=0; i<${#args[@]}; )); do
@@ -52,6 +49,7 @@ for ((i=0; i<${#args[@]}; )); do
     --engine-port) ENGINE_PORT="${args[$((i+1))]:-$ENGINE_PORT}"; ((i+=2)) ;;
     --host) HOST="${args[$((i+1))]:-$HOST}"; ((i+=2)) ;;
     --ctx)  CTX="${args[$((i+1))]:-$CTX}"; ((i+=2)) ;;
+    --model) MODEL="${args[$((i+1))]:-$MODEL}"; ((i+=2)) ;;
     --think)    THINK=1; ((i+=1)) ;;
     --think-budget) THINK=1; THINK_BUDGET="${args[$((i+1))]:-2048}"; ((i+=2)) ;;
     --no-think) THINK=0; ((i+=1)) ;;
@@ -76,10 +74,15 @@ case "${CMD}" in
 esac
 
 [[ -x "${BIN}" ]] || { echo "ERROR: llama-server not built — run ./1_setup_download.sh first." >&2; exit 1; }
-[[ -f "${MODEL}" ]] || { echo "ERROR: model missing: ${MODEL} — run ./1_setup_download.sh." >&2; exit 1; }
+[[ -n "${MODEL}" && -f "${MODEL}" ]] || { echo "ERROR: model missing (${MODEL:-unset}) — run ./1_setup_download.sh." >&2; exit 1; }
 [[ -f "${PROXY}" ]] || { echo "ERROR: loop proxy missing: ${PROXY}" >&2; exit 1; }
 [[ -n "$(pid_on "${PORT}" || true)" ]] && { echo "→ already serving on :${PORT} (pid $(pid_on "${PORT}")). Use: $0 stop"; exit 0; }
 [[ -n "$(pid_on "${ENGINE_PORT}" || true)" ]] && { echo "→ engine port :${ENGINE_PORT} busy (pid $(pid_on "${ENGINE_PORT}")). Use: $0 stop"; exit 1; }
+
+MMPROJ_ARGS=()
+if [[ -n "${MMPROJ}" && -f "${MMPROJ}" ]]; then
+  MMPROJ_ARGS=(--mmproj "${MMPROJ}")
+fi
 
 if [[ "${THINK}" == "1" ]]; then
   REASON_ARGS=(--reasoning on --reasoning-preserve --reasoning-budget "${THINK_BUDGET}")
@@ -90,12 +93,11 @@ else
   SAMPLING=(--temp 0.7 --top-p 0.8 --top-k 20 --min-p 0 --presence-penalty "${PRESENCE}" --repeat-penalty 1.0)
   MODE=off
 fi
-echo "=== OrcaSAQ-2 Cyber 27B Uncensored — llama.cpp on http://${HOST}:${PORT}/v1 (engine :${ENGINE_PORT}) ==="
-echo "→ model $(basename "${MODEL}") | ctx ${CTX} | slots ${SLOTS} | cache-ram ${CACHE_RAM} MiB | --jinja tool calling | reasoning ${MODE}"
-LOG="${SCRIPT_DIR}/.orcasaq_llama.log"
-PROXY_LOG="${SCRIPT_DIR}/.orcasaq_proxy.log"
-# The engine binds loopback only; the loop proxy is what listens on ${HOST}:${PORT}.
-nohup "${BIN}" -m "${MODEL}" --alias "${ALIAS}" \
+echo "=== DeepSeek-V4-Pro-Qwen3.5-9B Heretic — llama.cpp on http://${HOST}:${PORT}/v1 (engine :${ENGINE_PORT}) ==="
+echo "→ model $(basename "${MODEL}") | ctx ${CTX} | slots ${SLOTS} | cache-ram ${CACHE_RAM} MiB | --jinja | reasoning ${MODE}"
+LOG="${SCRIPT_DIR}/.dsv4p9b_llama.log"
+PROXY_LOG="${SCRIPT_DIR}/.dsv4p9b_proxy.log"
+nohup "${BIN}" -m "${MODEL}" "${MMPROJ_ARGS[@]}" --alias "${ALIAS}" \
   --host 127.0.0.1 --port "${ENGINE_PORT}" -ngl 999 -fa on -c "${CTX}" -np "${SLOTS}" \
   --cache-ram "${CACHE_RAM}" --jinja "${REASON_ARGS[@]}" "${SAMPLING[@]}" \
   >>"${LOG}" 2>&1 &

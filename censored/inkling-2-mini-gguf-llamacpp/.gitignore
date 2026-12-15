@@ -1,0 +1,5 @@
+engine/
+models/
+venv/
+__pycache__/
+.inkling2mini_config

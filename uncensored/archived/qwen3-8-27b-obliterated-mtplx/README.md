@@ -1,6 +1,6 @@
 # Qwen3.8-27B OBLITERATED V3 — mtplx MTP Server + harness
 
-**Status: 📦 archived / 🟡 unstable.** Kilo agent loops hang (session-in-flight, 10+ min Thinking spinner, Next-steps recap loops). Not recommended as a daily driver. 2026-09-02: thinking is now ON for tool turns (see [Thinking](#thinking-2026-09-02)); re-evaluate after a few sessions.
+**Status: 📦 archived / 🟡 unstable.** Kilo agent loops hang (session-in-flight, 10+ min Thinking spinner, Next-steps recap loops). Not recommended as a daily driver. The TensorFold sibling is [`../qwen3-8-27b-obliterated-mlx-tensorfold/`](../qwen3-8-27b-obliterated-mlx-tensorfold/) (`:8096`, same V3 4-bit weights, DFlash2). 2026-09-02: thinking is now ON for tool turns (see [Thinking](#thinking-2026-09-02)); re-evaluate after a few sessions.
 
 Uncensored **Qwen3.8-27B V3** via [OBLITERATUS](https://huggingface.co/OBLITERATUS/Qwen3.8-27B-OBLITERATED)
 (weight-space refusal removal of [`Qwen/Qwen3.8-27B`](https://huggingface.co/Qwen/Qwen3.8-27B)),

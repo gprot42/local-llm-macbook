@@ -45,8 +45,8 @@ TF_FORMULA="${TF_FORMULA:-ashhart/tensorfold/tensorfold}"
 TF_MIN_VERSION="${TF_MIN_VERSION:-1.2.9}"
 
 # The autosaddler tree holds the real files. The mtplx folder symlinks them.
-SIBLING_AUTOSADDLER="${SCRIPT_DIR}/../archived/qwen3-8-27b-obliterated-mtplx-autosaddler/models/mlx-4bit"
-SIBLING_MTPLX="${SCRIPT_DIR}/../archived/qwen3-8-27b-obliterated-mtplx/models/mlx-4bit"
+SIBLING_AUTOSADDLER="${SCRIPT_DIR}/../qwen3-8-27b-obliterated-mtplx-autosaddler/models/mlx-4bit"
+SIBLING_MTPLX="${SCRIPT_DIR}/../qwen3-8-27b-obliterated-mtplx/models/mlx-4bit"
 
 DEPS_ONLY=false
 WITH_DRAFTER=true
@@ -141,7 +141,7 @@ link_weights() {
     echo "         ${SIBLING_AUTOSADDLER}"
     echo "         ${SIBLING_MTPLX}"
     echo "       Build it with the archived stack, then re-run this script:"
-    echo "         ../archived/qwen3-8-27b-obliterated-mtplx/1_setup_download.sh"
+    echo "         ../qwen3-8-27b-obliterated-mtplx/1_setup_download.sh"
     exit 1
 }
 

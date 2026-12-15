@@ -1,30 +1,78 @@
 # Findings — Gemma 4 26B-A4B (abliterated) on TensorFold
 
-**Date:** 2026-09-30 · **Machine:** Apple M5 Max, 128 GB · **Engine:** TensorFold 0.5.0 + our two `gemma4` fixes (PR [ashhart/TensorFold#157](https://github.com/ashhart/TensorFold/pull/157))
-**Model:** local self-quantised `gemma-4-26b-a4b-abliterated-4bit` (26B-total / 4B-active MoE, 4-bit, 4.502 bits/weight)
-**Drafter:** `z-lab/gemma-4-26B-A4B-it-DFlash` (external DFlash) · **Conditions:** only this model loaded (uncontended GPU)
+- **Date:** 2026-09-30
+- **Machine:** Apple M5 Max, 128 GB
+- **Engine:** TensorFold 0.5.0 + our two `gemma4` fixes (PR
+  [ashhart/TensorFold#157](https://github.com/ashhart/TensorFold/pull/157))
+- **Model:** local self-quantised `gemma-4-26b-a4b-abliterated-4bit` (26B-total / 4B-active MoE,
+  4-bit, 4.502 bits/weight)
+- **Drafter:** `z-lab/gemma-4-26B-A4B-it-DFlash` (external DFlash)
+- **Conditions:** only this model loaded (uncontended GPU)
+
+## Contents
+
+- Status
+- What we changed in *our* model / stack
+- Two upstream fixes we made (PR #157)
+- Timings (TensorFold 0.5.0 + fixes, uncontended)
+- Caveats
+- Narration & build prompt (2026-09-30)
+- Large-file generation slop (abliteration) (2026-09-30)
+- Repetition / frequency / presence penalty — TensorFold feature (2026-09-30)
+- Unterminated tool-call repair — mitigation (4) prototype (2026-09-30)
+- OpenCode drops the agent temperature unless the model entry says `temperature: true` (2026-09-30)
+- Reliability layer: step judge + retry proxy, supervisor, sampling (2026-09-30)
+- TensorFold 0.6.0 and PR #157 — what upstream now covers (2026-09-30, 21:31 UTC release)
+- Live results (2026-09-30, 22:35–23:02): forced failure, five end-to-end runs, crash recovery
+- Rebase onto TensorFold v0.6.0 (2026-09-30, 23:00–23:40)
+- The maintainer's request on #157: the channel fix as its own PR on 0.6.0 (2026-10-01)
+- End-to-end series on 0.6.0, and what they changed (2026-10-01, 00:00–00:40)
 
 ## Status
 
-Uncensored **and** agentic-capable: chat is clean/uncensored, and tool calling now works in OpenCode after our two lane fixes. Fast — ~170–190 tok/s on code generation.
+Uncensored **and** agentic-capable: chat is clean/uncensored, and tool calling now works in OpenCode
+after our two lane fixes. Fast — ~170–190 tok/s on code generation.
 
 ## What we changed in *our* model / stack
 
-The 4-bit weights are **local** (not on Hugging Face). They were produced from an abliterated bf16 checkpoint, and the stack installs a patched TensorFold:
+The 4-bit weights are **local** (not on Hugging Face). They were produced from an abliterated bf16
+checkpoint, and the stack installs a patched TensorFold:
 
-1. **Quantised** `SevenOfNine/Gemma-4-26B-A4B-It-Abliterated` (bf16, Heretic-abliterated) → 4-bit/group-64 with `mlx_lm.convert` (mlx-lm has `gemma4`). Result: 4.502 bpw, ~13 GB, at `~/.cache/mlx-converts/gemma-4-26b-a4b-abliterated-4bit`.
-2. **Swapped in the base pack's *gated* chat template** (`mlx-community/gemma-4-26b-a4b-it-4bit`). The abliterated pack (and supergemma packs) ship a template that force-opens the reasoning channel, leaking `<|channel>thought`; the base template gates it. Weights are abliterated (uncensored); template is the clean base one.
-3. **Stack installs TensorFold from our fork branch** `gprot42/TensorFold@fix-gemma-tool-call-colon-prefix` (`TF_REPO`/`TF_VERSION` in `1_setup_download.sh`) so the two tool/agentic fixes below are present. Revert to the official release once PR #157 is merged.
+1. **Quantised** `SevenOfNine/Gemma-4-26B-A4B-It-Abliterated` (bf16, Heretic-abliterated) →
+   4-bit/group-64 with `mlx_lm.convert` (mlx-lm has `gemma4`). Result: 4.502 bpw, ~13 GB, at
+   `~/.cache/mlx-converts/gemma-4-26b-a4b-abliterated-4bit`.
+2. **Swapped in the base pack's *gated* chat template** (`mlx-community/gemma-4-26b-a4b-it-4bit`).
+   The abliterated pack (and supergemma packs) ship a template that force-opens the reasoning
+   channel, leaking `<|channel>thought`; the base template gates it. Weights are abliterated
+   (uncensored); template is the clean base one.
+3. **Stack installs TensorFold from our fork branch**
+   `gprot42/TensorFold@fix-gemma-tool-call-colon-prefix` (`TF_REPO`/`TF_VERSION` in
+   `1_setup_download.sh`) so the two tool/agentic fixes below are present. Revert to the official
+   release once PR #157 is merged.
 
 ## Two upstream fixes we made (PR #157)
 
-Both were `gemma4`-lane bugs reproduced on the **stock** `mlx-community/gemma-4-26b-a4b-it-4bit` too (not our abliteration):
+Both were `gemma4`-lane bugs reproduced on the **stock** `mlx-community/gemma-4-26b-a4b-it-4bit` too
+(not our abliteration):
 
-- **Tool calls leaked as text** (`<|tool_call>:NAME{...}` → content, `tool_calls: null`). The parser only handled the `call:NAME` form; the model also emits `:NAME` (no `call`). Made the `call` keyword optional in the gate + regex. Fixes upstream #121.
-- **Spontaneous thought channel leaked when thinking off** — on a continuation after a tool result the model opens `<|channel>thought…<channel|>`, which fell to the gpt-oss `parse_harmony_output` path and leaked. Now Gemma replies route through `split_thinking` (channel-aware) whether or not thinking is on.
-- **Thought channel that opens *anywhere*, not just at the start (2026-09-30, commit `c3f3f1b`)** — the fix above only stripped a channel anchored at position 0. Live, the packs also open it *after* visible text, behind a leading newline, or behind a stray/doubled `<|channel>` opener (seen in OpenCode sessions, e.g. `<|channel><|channel>thought\n<channel|>The findings…`), and those leaked the markers into the answer. `split_thinking` now finds the opener wherever it is (text before = answer; stray/doubled partial opener dropped; block stripped, recursively for the remainder), and streaming still holds a partial opening tag so the visible answer only grows.
+- **Tool calls leaked as text** (`<|tool_call>:NAME{...}` → content, `tool_calls: null`). The parser
+  only handled the `call:NAME` form; the model also emits `:NAME` (no `call`). Made the `call`
+  keyword optional in the gate + regex. Fixes upstream #121.
+- **Spontaneous thought channel leaked when thinking off** — on a continuation after a tool result
+  the model opens `<|channel>thought…<channel|>`, which fell to the gpt-oss `parse_harmony_output`
+  path and leaked. Now Gemma replies route through `split_thinking` (channel-aware) whether or not
+  thinking is on.
+- **Thought channel that opens *anywhere*, not just at the start (2026-09-30, commit `c3f3f1b`)** —
+  the fix above only stripped a channel anchored at position 0. Live, the packs also open it *after*
+  visible text, behind a leading newline, or behind a stray/doubled `<|channel>` opener (seen in
+  OpenCode sessions, e.g. `<|channel><|channel>thought\n<channel|>The findings…`), and those leaked
+  the markers into the answer. `split_thinking` now finds the opener wherever it is (text before =
+  answer; stray/doubled partial opener dropped; block stripped, recursively for the remainder), and
+  streaming still holds a partial opening tag so the visible answer only grows.
 
-All three verified live (stock + abliterated, streaming + non-streaming); regression tests added; **full suite green (3463 passed, 440 skipped)**. The local venv is reinstalled from the fork commit and the `:8104` engine restarted, so the running server carries all three fixes.
+All three verified live (stock + abliterated, streaming + non-streaming); regression tests added;
+**full suite green (3463 passed, 440 skipped)**. The local venv is reinstalled from the fork commit
+and the `:8104` engine restarted, so the running server carries all three fixes.
 
 ## Timings (TensorFold 0.5.0 + fixes, uncontended)
 
@@ -36,7 +84,8 @@ All three verified live (stock + abliterated, streaming + non-streaming); regres
 | nth-prime function | 200 | **186.3** |
 | flatten nested list (greedy) | 180 | 183.3 |
 
-**Drafting vs serial** (same greedy prompt): 183.3 tok/s drafted vs 141.5 serial → **~1.30× from DFlash**. (MoE with ~4B active → fast even serial.)
+**Drafting vs serial** (same greedy prompt): 183.3 tok/s drafted vs 141.5 serial → **~1.30× from
+DFlash**. (MoE with ~4B active → fast even serial.)
 
 ### Agentic tool calls (system prompt + 6 tools)
 
@@ -47,7 +96,10 @@ All three verified live (stock + abliterated, streaming + non-streaming); regres
 | edit a route | 13 | 111.5 | `edit`→call ✅ |
 | continue after tool result | 19 | 104.7 | `read` ✅ (no channel leak) |
 
-Tool-call replies are short (just the call), so per-call latency is **<0.2 s** and the tok/s is overhead-dominated (~85–111) rather than the sustained code-gen rate. The point: **every call now parses into structured `tool_calls`** — including the multi-turn continuation — so agentic coding works end-to-end.
+Tool-call replies are short (just the call), so per-call latency is **<0.2 s** and the tok/s is
+overhead-dominated (~85–111) rather than the sustained code-gen rate. The point: **every call now
+parses into structured `tool_calls`** — including the multi-turn continuation — so agentic coding
+works end-to-end.
 
 ### Prefill
 
@@ -55,24 +107,53 @@ Cold prefill ~3,000 tok/s (a ~21.7k-token prompt in ~7 s); warm/short prompts TT
 
 ## Caveats
 
-- Single-run, indicative numbers; expect run-to-run variance (code ~165–190, prose ~140). Draft acceptance is higher on code than prose.
-- Weights are local; the *recipe* above is the source of truth (reproducible on another machine). The TensorFold fixes are pinned via the fork until #157 merges.
+- Single-run, indicative numbers; expect run-to-run variance (code ~165–190, prose ~140). Draft
+  acceptance is higher on code than prose.
+- Weights are local; the *recipe* above is the source of truth (reproducible on another machine).
+  The TensorFold fixes are pinned via the fork until #157 merges.
 
 ## Narration & build prompt (2026-09-30)
 
-The abliterated weights are chatty on **open-ended / research** prompts — the model narrates ("let's do it", "let's go", "the first action is bash") before acting. On **concrete coding tasks** it already goes straight to tool calls (0 preamble), and temperature (1.0 / 0.6 / 0.3) doesn't change it — it's the ablated style, not a bug (the `<|channel>thought` leaks seen in older sessions are fixed, see above).
+The abliterated weights are chatty on **open-ended / research** prompts — the model narrates ("let's
+do it", "let's go", "the first action is bash") before acting. On **concrete coding tasks** it
+already goes straight to tool calls (0 preamble), and temperature (1.0 / 0.6 / 0.3) doesn't change
+it — it's the ablated style, not a bug (the `<|channel>thought` leaks seen in older sessions are
+fixed, see above).
 
-**Mitigation:** tightened the OpenCode **build-agent prompt** to hard-suppress narration — a "No narration" paragraph that bans plan/preamble, tool-call announcements ("the first action is bash", "I'll now edit…", "let me…") and filler openers ("let's do it", "let's go", "sure", "great", "okay"); the only prose allowed is one final result line. Applied to the live `~/.config/opencode/opencode.json` and to the repo source `censored/ternary-bonsai-2-27b-tensorfold/opencode.json` (the generic build prompt the live config is installed from). Takes effect on **OpenCode restart** — it's a client-side prompt, so no TensorFold server restart is needed.
+**Mitigation:** tightened the OpenCode **build-agent prompt** to hard-suppress narration — a "No
+narration" paragraph that bans plan/preamble, tool-call announcements ("the first action is bash",
+"I'll now edit…", "let me…") and filler openers ("let's do it", "let's go", "sure", "great",
+"okay"); the only prose allowed is one final result line. Applied to the live
+`~/.config/opencode/opencode.json` and to the repo source
+`censored/ternary-bonsai-2-27b-tensorfold/opencode.json` (the generic build prompt the live config
+is installed from). Takes effect on **OpenCode restart** — it's a client-side prompt, so no
+TensorFold server restart is needed.
 
-**Caveat:** this reduces narration, it does not eliminate it on open-ended asks — the tendency is in the weights, not the prompt.
+**Caveat:** this reduces narration, it does not eliminate it on open-ended asks — the tendency is in
+the weights, not the prompt.
 
 ## Large-file generation slop (abliteration) (2026-09-30)
 
-Asking this pack to write a whole file (e.g. a single-file HTML game) can produce a wall of repeated markup, e.g. `write:value:<|"|>Wrote file successfully.</td></tr></tbody></table>` × N. Root-caused: the model emits a `write` tool call whose `content` string is a long HTML file, degenerates into a repetition loop (`</td></tr></tbody></table>`), fills the token budget so `finish_reason=length` before the closing `<tool_call|>`, and the **unterminated** tool-call block can't be parsed — so the raw `<|tool_call>call:write{content:<|"|>…` leaks into the chat as text.
+Asking this pack to write a whole file (e.g. a single-file HTML game) can produce a wall of repeated
+markup, e.g. `write:value:<|"|>Wrote file successfully.</td></tr></tbody></table>` × N. Root-caused:
+the model emits a `write` tool call whose `content` string is a long HTML file, degenerates into a
+repetition loop (`</td></tr></tbody></table>`), fills the token budget so `finish_reason=length`
+before the closing `<tool_call|>`, and the **unterminated** tool-call block can't be parsed — so the
+raw `<|tool_call>call:write{content:<|"|>…` leaks into the chat as text.
 
-This is **not** the channel bug and **not** a lane bug. Evidence: on the *same* prompt the **censored base** pack (`:8102`) returns a clean, complete `write` call (`finish_reason=tool_calls`, 6096-char HTML arg, no repetition, no leak); the **abliterated** pack hit `length` with an unterminated, leaked call. So it's **abliteration-induced degeneration** on long generations. TensorFold exposes only temperature/top-p/top-k — **no repetition penalty** — so there is no engine knob to damp the loop.
+This is **not** the channel bug and **not** a lane bug. Evidence: on the *same* prompt the
+**censored base** pack (`:8102`) returns a clean, complete `write` call (`finish_reason=tool_calls`,
+6096-char HTML arg, no repetition, no leak); the **abliterated** pack hit `length` with an
+unterminated, leaked call. So it's **abliteration-induced degeneration** on long generations.
+TensorFold exposes only temperature/top-p/top-k — **no repetition penalty** — so there is no engine
+knob to damp the loop.
 
-Mitigations (none free): (1) use the **base pack** or a stronger model for large single-file writes (best reliability; loses "uncensored"); (2) raise the per-request output cap so *legit* large files finish before truncation (does nothing for a true loop); (3) upstream: add a repetition penalty to TensorFold (real fix, larger change); (4) engine-cosmetic: hide an unterminated `<|tool_call>…` block at `finish` so it doesn't slop into chat (stops the wall of text, but the file still isn't written). Bottom line: the abliterated pack is chat-strong but degrades on long agentic file writes.
+Mitigations (none free): (1) use the **base pack** or a stronger model for large single-file writes
+(best reliability; loses "uncensored"); (2) raise the per-request output cap so *legit* large files
+finish before truncation (does nothing for a true loop); (3) upstream: add a repetition penalty to
+TensorFold (real fix, larger change); (4) engine-cosmetic: hide an unterminated `<|tool_call>…`
+block at `finish` so it doesn't slop into chat (stops the wall of text, but the file still isn't
+written). Bottom line: the abliterated pack is chat-strong but degrades on long agentic file writes.
 
 ## Repetition / frequency / presence penalty — TensorFold feature (2026-09-30)
 
@@ -211,10 +292,10 @@ clean `glob` call. Full suite on the repair branch: 3469 passed, 440 skipped.
 temperature 1.0, although the live build agent is configured with `temperature: 0.35`. Captured on
 the wire (a logging proxy in front of the engine, `opencode run` headless):
 
-| model entry | request body OpenCode sent (build agent) |
-|---|---|
-| `"temperature": false` (what this stack shipped) | `max_tokens=16384, top_p=0.9, tools=9, stream=true` — **no `temperature`** |
-| `"temperature": true` | `temperature=0.35, top_p=0.9, max_tokens=16384, …` |
+- **`"temperature": false`** (what this stack shipped). OpenCode sent
+  `max_tokens=16384, top_p=0.9, tools=9, stream=true` — **no `temperature`**.
+- **`"temperature": true`.** OpenCode sent
+  `temperature=0.35, top_p=0.9, max_tokens=16384, …`.
 
 TensorFold treats an absent temperature as "use the server default" (`--temperature 1.0` at the
 time), so the abliterated pack sampled at 1.0 / top-p 0.95 / top-k 64 for the whole run.
@@ -268,11 +349,13 @@ invisible until it finishes, which is what the per-step token cap is for.
 The transcript shows the failure recur three times in one session, all in the *build* agent with
 tools offered:
 
-| step | what the model did | outcome |
-|---|---|---|
-| 21:34 | after 3 writes, a 3,606-token *text* reply: a leaked `<|tool_call>call:write{…}` whose args were malformed | shown as prose, file not written |
-| 21:36 | "is game complete?" → 2 writes, then **16,384 tokens** of prose (`finish=length`): a plan, then "Wait / Actually / Let's" rambling, then LaTeX soup (629 `$`) | **6 minutes** at 44.8 tok/s (draft acceptance collapsed), nothing written |
-| 21:48 | "hi" → "The Tetris game is fully prepared … the write calls will run …" then `$-$-$(-x[m|size(-$` soup | aborted by hand after 70 s |
+- **21:34.** After 3 writes, a 3,606-token *text* reply: a leaked
+  `<|tool_call>call:write{…}` whose args were malformed. Shown as prose, file not written.
+- **21:36.** "is game complete?" led to 2 writes, then **16,384 tokens** of prose
+  (`finish=length`): a plan, then "Wait / Actually / Let's" rambling, then LaTeX soup
+  (629 `$`). **6 minutes** at 44.8 tok/s (draft acceptance collapsed), nothing written.
+- **21:48.** "hi" led to "The Tetris game is fully prepared … the write calls will run …"
+  then `$-$-$(-x[m|size(-$` soup. Aborted by hand after 70 s.
 
 Three separate weaknesses lined up:
 
@@ -292,20 +375,62 @@ Three separate weaknesses lined up:
 *Judge (`harness_judge.py`).* Pure functions over the reply text and the finished reply. Rules and
 thresholds were calibrated on all 90 assistant messages this model produced in OpenCode (37 clean
 final replies, 49 tool-call steps, 4 failures); every failure is far past every threshold and no
-healthy reply crosses one:
+healthy reply crosses one. Each rule below is the threshold, then the healthy maximum on that
+corpus, then the failures.
 
-| rule | threshold | healthy max (corpus) | failures |
-|---|---|---|---|
-| loop: one unit repeated back to back (prose) | 12 repeats, unit 3–160 chars, or tail compresses <8% | 5 (in code) | 700 (`</td></tr></tbody></table>`) |
-| loop: same non-trivial line | 6 times | 1 | 98 ("Let's go.") |
-| gibberish: non-alphanumeric share of a 600-char window (fences, inline code, table rules stripped) | ≥0.40 once or ≥0.30 twice in a row | 0.17 prose, 0.22 leaked code | 0.36–0.57 |
-| gibberish: `$` per 600-char window | 12 | 2 in a whole reply | 40+ |
-| narration: "let's go / the first action is / wait, actually" phrases, no tool call | ≥8 hits, ≥1.5 per kchar, ≥3,000 chars | 6 hits in 2.2k chars (below the size floor) | 134 and 414 hits |
-| leak | raw `<|tool_call>…{`, `<|channel>thought`, reply opening `thought\n` (unfenced) | quoted in backticks: ignored | 2 |
-| truncated | `finish_reason=length` or `completion_tokens == max_tokens` (agentic only); when the capped content repeats a unit 12+ times or a 16+-char line 10+ times it is reported as **loop** instead, so the retry names the real cause and the last attempt gets the repetition penalty | a large distinct file stays `truncated` | 1; later **3 of 3** capped writes in a live session were runaways (a comment pair ×180, `colors_final_final…`, a paragraph ×20) |
-| bad-args | non-JSON arguments; a path >400 chars / multi-line / a bare token >40 chars with no `/` or `.`; a string argument looping ≥40 repeats; an `edit` with identical old/new strings; a `bash` command that is only comments; a path containing `` ` " ' < > | ``; any argument containing a raw template token (`<|"|>`, `<|tool_call>`, `<|channel>`…) | 20-row matrix literal passes; paths with spaces/parens pass | `filePath: mapsto_path_…_now`; 5× no-op edit; 2× comment-only bash; `write z/tetris.js```` then 12 failing `rm` steps; bash `부터: rm …<|"|>` (live e2e runs) |
-| shrinking-rewrite (proxy, uses the turn's history) | a `write` under 35% of the largest earlier write to the same path this turn, when that was ≥1,500 chars | a modest trim passes | the 10th rewrite of `z/tetris.js`: 542 bytes over a complete game |
-| churn (proxy repeat guard) | same path written 4× → directive; 6× → tools withheld for one reply (model sums up); 10× → stop | 3 rewrites are iteration | 13 rewrites in 214 s, 10 in 234 s (live e2e runs) |
+- **loop: one unit repeated back to back (prose)**
+  - Threshold: 12 repeats, unit 3–160 chars, or the tail compresses under 8%.
+  - Healthy max: 5 (in code).
+  - Failures: 700 (`</td></tr></tbody></table>`).
+- **loop: same non-trivial line**
+  - Threshold: 6 times.
+  - Healthy max: 1.
+  - Failures: 98 ("Let's go.").
+- **gibberish: non-alphanumeric share of a 600-char window** (fences, inline code, and
+  table rules stripped)
+  - Threshold: 0.40 or higher once, or 0.30 or higher twice in a row.
+  - Healthy max: 0.17 prose, 0.22 leaked code.
+  - Failures: 0.36–0.57.
+- **gibberish: `$` per 600-char window**
+  - Threshold: 12.
+  - Healthy max: 2 in a whole reply.
+  - Failures: 40+.
+- **narration** ("let's go / the first action is / wait, actually"), no tool call
+  - Threshold: 8 or more hits, 1.5 or more per thousand chars, and 3,000 chars or more.
+  - Healthy max: 6 hits in 2.2k chars (below the size floor).
+  - Failures: 134 and 414 hits.
+- **leak**
+  - Threshold: raw `<|tool_call>…{`, `<|channel>thought`, or a reply opening
+    `thought` then a newline (unfenced). Quoted in backticks: ignored.
+  - Failures: 2.
+- **truncated**
+  - Threshold: `finish_reason=length` or `completion_tokens == max_tokens` (agentic
+    only). When the capped content repeats a unit 12 or more times, or a line of 16
+    or more chars 10 or more times, it is reported as **loop** instead, so the retry
+    names the real cause and the last attempt gets the repetition penalty.
+  - Healthy: a large file of distinct lines stays `truncated`.
+  - Failures: 1. Later, **3 of 3** capped writes in a live session were runaways
+    (a comment pair ×180, `colors_final_final…`, a paragraph ×20).
+- **bad-args**
+  - Threshold: non-JSON arguments; a path over 400 chars, multi-line, or a bare token
+    over 40 chars with no `/` or `.`; a string argument looping 40 or more times; an
+    `edit` with identical old and new strings; a `bash` command that is only comments;
+    a path containing a backtick, `"`, `'`, `<`, `>`, or `|`; any argument containing
+    a raw template token (`<|"|>`, `<|tool_call>`, `<|channel>`, and the same family).
+  - Healthy: a 20-row matrix literal passes. Paths with spaces or parentheses pass.
+  - Failures: `filePath: mapsto_path_…_now`; 5 no-op edits; 2 comment-only bash
+    commands; a `write` whose path was `z/tetris.js` plus a trailing backtick, then
+    12 failing `rm` steps; bash `부터: rm …` containing `<|"|>` (live e2e runs).
+- **shrinking-rewrite** (proxy, uses the turn's history)
+  - Threshold: a `write` under 35% of the largest earlier write to the same path this
+    turn, when that earlier write was 1,500 chars or more.
+  - Healthy: a modest trim passes.
+  - Failure: the 10th rewrite of `z/tetris.js`, 542 bytes over a complete game.
+- **churn** (proxy repeat guard)
+  - Threshold: the same path written 4 times, then a directive; 6 times, then tools
+    withheld for one reply so the model sums up; 10 times, then stop.
+  - Healthy: 3 rewrites count as iteration.
+  - Failures: 13 rewrites in 214 s, 10 in 234 s (live e2e runs).
 
 Streaming replays: on the Tetris soup the judge fires at 2,700 chars (≈700 tokens, ~4 s in) instead of
 7,700+; on the "Let's go" narration at 3,000 chars instead of 45,000; on the table loop at the first
@@ -396,15 +521,35 @@ All on the running stack (engine `:8104` + `loop_proxy.py` `:8094`), OpenCode 1.
 `test_e2e_opencode.py`, the exact prompt of the failed session: *"create a tetris game in folder named z"*.
 Every rule below was added because a run showed the pattern; each later run shows the earlier fix holding.
 
-| run | proxy state | what happened | outcome |
-|---|---|---|---|
-| forced truncation (direct API, `max_tokens=300`, whole-game write) | judge + retry | 3 attempts, each `truncated` (seed / temperature / directive recorded per dump) | clean `[Harness] Stopped … (truncated)` in **10.2 s**, no leaked markup |
-| e2e 1 | judge + retry | `mkdir`, 2 writes (game complete, `node --check` ok, 16 functions), then the **same no-op `edit`** (old = new) 5× | repeat guard nudged twice, **stopped the turn at 37 s** with a message naming the file |
-| e2e 2 | + nudge re-seeds / widens temperature | game written, then **13 rewrites of `z/tetris.js` in 214 s** (213–1902 tokens each); one write's content **looped** (`// The player reset should be done befor…` × 40+) → judged `loop`, retried | stopped by hand as the churn baseline; files valid |
-| e2e 3 | + churn guard (4: directive, 10: stop) + no-op-edit rule | churn directive at the 4th write → the model **did run `node --check`**, then two comment-only `bash` "checks", then kept rewriting | stopped at the **10th write (234 s)**; the last write was a **542-byte stub** over a full game |
-| e2e 4 | + churn-finish (6: tools withheld) + shrinking-rewrite + comment-only bash | wrote ``z/tetris.js` `` and ``z/tetris.js`` `` (backticks in the path), then **12 failing `rm` variants**, one with a leaked `<|"|>` token; a stub rewrite was caught (`shrinking-rewrite`); one write hit the 6144 cap (`truncated`, retried) | stopped by hand; path-junk + template-token rules added |
-| **e2e 5** | **all of the above** | `mkdir`, `index.html`, `tetris.js`; **3 stub rewrites caught and retried** (1347 / 1053 / 1421 chars over 4617–6085) — each retry came back complete; churn directive at the 4th write → `node --check` → **the model's own final report** | **PASS in 129 s**: 2 files, `node --check` ok, 15 functions, correct run instructions; 0 stops, 0 garbage in the transcript |
-| crash test | supervisor | `kill -9` the engine; a chat request sent 2 s later | supervisor restart #1, **engine ready after 11 s**; the request was held by the proxy and **answered `PONG` after 32.6 s**, 0 upstream errors |
+- **Forced truncation** (direct API, `max_tokens=300`, whole-game write). Proxy state:
+  judge + retry. Three attempts, each `truncated` (seed, temperature, and directive
+  recorded per dump). Outcome: a clean `[Harness] Stopped … (truncated)` in **10.2 s**,
+  no leaked markup.
+- **e2e 1.** Proxy state: judge + retry. `mkdir`, 2 writes (game complete, `node --check`
+  ok, 16 functions), then the **same no-op `edit`** (old = new) 5 times. The repeat
+  guard nudged twice and **stopped the turn at 37 s** with a message naming the file.
+- **e2e 2.** Proxy state: nudge re-seeds and widens temperature. The game was written,
+  then **13 rewrites of `z/tetris.js` in 214 s** (213–1902 tokens each). One write's
+  content **looped** (`// The player reset should be done befor…` × 40 or more), was
+  judged `loop`, and was retried. Stopped by hand as the churn baseline. Files valid.
+- **e2e 3.** Proxy state: churn guard (4: directive, 10: stop) plus the no-op-edit rule.
+  The churn directive at the 4th write made the model **run `node --check`**, then two
+  comment-only `bash` "checks", then it kept rewriting. Stopped at the **10th write
+  (234 s)**. The last write was a **542-byte stub** over a full game.
+- **e2e 4.** Proxy state: churn-finish (6: tools withheld), shrinking-rewrite, and
+  comment-only bash. It wrote two bad paths: `z/tetris.js` with a trailing backtick,
+  and `z/tetris.js` wrapped in backticks. Then **12 failing `rm` variants**, one with
+  a leaked `<|"|>` token. A stub rewrite was caught (`shrinking-rewrite`). One write
+  hit the 6144 cap (`truncated`, retried). Stopped by hand. Path-junk and
+  template-token rules were added after this run.
+- **e2e 5 (all of the above).** `mkdir`, `index.html`, `tetris.js`. **3 stub rewrites
+  caught and retried** (1347 / 1053 / 1421 chars over 4617–6085). Each retry came back
+  complete. Churn directive at the 4th write, then `node --check`, then **the model's
+  own final report**. **PASS in 129 s**: 2 files, `node --check` ok, 15 functions,
+  correct run instructions, 0 stops, 0 garbage in the transcript.
+- **Crash test.** Proxy state: supervisor. `kill -9` the engine, then a chat request
+  2 s later. Supervisor restart #1, **engine ready after 11 s**. The proxy held the
+  request and **answered `PONG` after 32.6 s**, 0 upstream errors.
 
 **What the numbers say.** The original session lost six minutes to one runaway step and ended in soup;
 the same prompt now finishes in about two minutes with a verified game and a report, and every failure
@@ -430,15 +575,22 @@ and verified live (below).
 
 **What was kept, dropped, and where it went.**
 
-| old commit (on 0.5.0 `9cd52ab`) | what | on v0.6.0 |
-|---|---|---|
-| `5bb1a85` | parse `<|tool_call>:NAME{…}` without `call` | **dropped**: 0.6.0's `_GEMMA_CALL_RE = ^(?:call)?:…` and `startswith(("call:", ":"))` do the same (#121) |
-| `879227f` | route replies through `split_thinking` whenever the tokenizer uses channel markers | `fdf543c`; conflict in the `app.py` import list (upstream dropped `render_prompt_ids`), both logic hunks applied |
-| `c3f3f1b` | strip a thought channel that opens anywhere | `88d0cf5`, clean |
-| `28c63b4` | repetition / frequency / presence penalties (sampling, request options, CLI) | `bbf25fb`; upstream moved the whole argument parser from `cli.py` into a new `cli_args.py`, so the four `--*-penalty` / `--penalty-last-n` flags moved there; `_generation_config` merged with upstream's new `config.get(k) is not None` filter |
-| `412f613` | penalised streams run with drafts off and draw through the CPU exact path | `b3ce386`; **see the trap below** |
-| `05f9713` | forward the penalty keys from the HTTP body | `14839e2`, clean |
-| `0275f8d`, `662fb36`, `cd54c65` | repair or hide unterminated / malformed tool-call blocks | `99f12f6`, `dc1eae5`, `d8f1591`, clean on top of upstream's parser change |
+- `5bb1a85` — parse `<|tool_call>:NAME{…}` without `call`. **Dropped.** 0.6.0's
+  `_GEMMA_CALL_RE = ^(?:call)?:…` and `startswith(("call:", ":"))` do the same (#121).
+- `879227f` — route replies through `split_thinking` whenever the tokenizer uses
+  channel markers. On v0.6.0: `fdf543c`. Conflict in the `app.py` import list
+  (upstream dropped `render_prompt_ids`); both logic hunks applied.
+- `c3f3f1b` — strip a thought channel that opens anywhere. On v0.6.0: `88d0cf5`, clean.
+- `28c63b4` — repetition, frequency, and presence penalties (sampling, request options,
+  CLI). On v0.6.0: `bbf25fb`. Upstream moved the argument parser from `cli.py` into
+  `cli_args.py`, so the four `--*-penalty` / `--penalty-last-n` flags moved there.
+  `_generation_config` merged with upstream's new `config.get(k) is not None` filter.
+- `412f613` — penalised streams run with drafts off and draw through the CPU exact
+  path. On v0.6.0: `b3ce386`. **See the trap below.**
+- `05f9713` — forward the penalty keys from the HTTP body. On v0.6.0: `14839e2`, clean.
+- `0275f8d`, `662fb36`, `cd54c65` — repair or hide unterminated or malformed tool-call
+  blocks. On v0.6.0: `99f12f6`, `dc1eae5`, `d8f1591`, clean on top of upstream's
+  parser change.
 
 **The trap.** Upstream moved `Scheduler._start_job` / `_open_job` out of `server/scheduler.py` into a
 new `server/prompt_fill.py`. Git reported a conflict in `scheduler.py` that looked like "our whole old
@@ -459,18 +611,20 @@ both. Verified both ways: it **fails with the gate removed and passes with it** 
 
 - `combined-v0.6.0` — 10 commits on `c464617` (8 carried over, the penalty regression test, and the
   thinking-off channel tests); what the stack installs.
-- `gemma4-thought-channel-v0.6.0` (3, incl. the thinking-off tests), `feat-repetition-penalty-v0.6.0` (4, incl. the test),
+- `gemma4-thought-channel-v0.6.0` (3, incl. the thinking-off tests),
+  `feat-repetition-penalty-v0.6.0` (4, incl. the test),
   `feat-toolcall-repair-v0.6.0` (3) — one per upstream PR. They touch disjoint files, and merging the
   three reproduces `combined-v0.6.0` exactly (0 differing files). PR titles and bodies:
   `tensorfold-pr-drafts.md`.
 
 **Tests (TensorFold's own suite, on the rebased tree, Python 3.12 + MLX 0.32.3, M5 Max).**
 
-| run | result |
-|---|---|
-| feature tests (`test_lane_stream_text`, `test_repetition_penalty`, `test_toolcall_repair`, `test_tool_call_content`) | 51 passed, 1 skipped |
-| full suite, `combined-v0.6.0` | **3,809 passed, 488 skipped, 1 failed** in 6 m 52 s |
-| the one failure, `test_glm5_prompt_kernels.py::test_fused_index_scores_are_the_three_ops`, on **stock v0.6.0** | fails identically, 3 of 3 runs |
+- **Feature tests** (`test_lane_stream_text`, `test_repetition_penalty`,
+  `test_toolcall_repair`, `test_tool_call_content`): 51 passed, 1 skipped.
+- **Full suite, `combined-v0.6.0`:** **3,809 passed, 488 skipped, 1 failed** in 6 m 52 s.
+- **The one failure,**
+  `test_glm5_prompt_kernels.py::test_fused_index_scores_are_the_three_ops`, on **stock
+  v0.6.0**: fails identically, 3 of 3 runs.
 
 The failure is upstream's, not ours: `index_fits()` for the GLM-5.3 fused index-score prompt kernel
 returns False on this M5 Max, and the test asserts it fits. None of our commits touches GLM or kernel
@@ -517,14 +671,18 @@ request and a shared round leave idle*. Gate: 8 of 8.
 
 **Live checks on 0.6.0.**
 
-| check | result |
-|---|---|
-| tool calls still arrive as structured deltas, prose as content (what the proxy relies on) | `write` in 2 `tool_calls` deltas, 0 content deltas, `usage` present |
-| repetition penalty turns drafting off (the re-applied gate) | plain: 135 tokens at 229 tok/s, 101 of 137 drafted accepted. `repetition_penalty 1.15`: 76 tokens at 134 tok/s in 75 rounds, **0 drafted** |
-| a whole-file `write` cut at 300 tokens (repair) | structured `write` call with 987 chars of salvaged arguments, **no markup** in content |
-| `context_length_exceeded`, non-streaming, through the proxy | HTTP 400, `code: context_length_exceeded`, OpenAI's message |
-| `context_length_exceeded`, streaming, through the proxy | one SSE `error` event with the code (the engine sends it inside its stream) |
-| proxy health | ok; the two probes above count as `upstream_errors` |
+- Tool calls still arrive as structured deltas, prose as content (what the proxy
+  relies on): `write` in 2 `tool_calls` deltas, 0 content deltas, `usage` present.
+- Repetition penalty turns drafting off (the re-applied gate). Plain: 135 tokens at
+  229 tok/s, 101 of 137 drafted accepted. `repetition_penalty 1.15`: 76 tokens at
+  134 tok/s in 75 rounds, **0 drafted**.
+- A whole-file `write` cut at 300 tokens (repair): a structured `write` call with
+  987 chars of salvaged arguments, **no markup** in the content.
+- `context_length_exceeded`, non-streaming, through the proxy: HTTP 400,
+  `code: context_length_exceeded`, OpenAI's message.
+- `context_length_exceeded`, streaming, through the proxy: one SSE `error` event
+  with the code (the engine sends it inside its stream).
+- Proxy health: ok. The two probes above count as `upstream_errors`.
 
 **A live session on the harness (23:13–23:27, before the swap).** An OpenCode session in `~/z`
 ("create a tetris game in a new folder called z") went through the proxy with **no stops**. Six steps
@@ -642,11 +800,14 @@ your Gemma one. We'll take it into 0.6.1."
   handler with thinking off, streamed and not, using the harness `tests/test_think_call.py` already
   has:
 
-  | test | stock v0.6.0 | branch |
-  |---|---|---|
-  | Gemma tokenizer (has `<channel|>`), empty spontaneous thought block | **fails**: `content` is `'<|channel>thought\n<channel|>The files are a.py and b.py.'` | passes |
-  | gpt-oss tokenizer (no `<channel|>`), Harmony reply | passes: content `Hello there.`, reasoning `Think it over.`, streamed the same | passes, identical |
-  | plain reply, both tokenizers | passes | passes |
+  - **Gemma tokenizer** (has `<channel|>`), empty spontaneous thought block.
+    Stock v0.6.0 **fails**: `content` is
+    `'<|channel>thought\n<channel|>The files are a.py and b.py.'`
+    The branch passes.
+  - **gpt-oss tokenizer** (no `<channel|>`), Harmony reply. Stock passes: content
+    `Hello there.`, reasoning `Think it over.`, streamed the same. The branch passes,
+    identical.
+  - **Plain reply, both tokenizers.** Stock passes. The branch passes.
 
   The Harmony expectations were measured on stock v0.6.0 first and pinned, so the test states "exactly
   as today" as a fact rather than an assumption. Why it holds: the change keys on
@@ -687,11 +848,17 @@ kind.
 
 **Series 2 (three runs, after the check-nudge / cycle fixes):**
 
-| run | verdict then | what it really was |
-|---|---|---|
-| 1 | PASS, 213 s | complete game (14 functions), `node --check` after each write, model's own report; 4 retries (3 stub rewrites, 1 plain-text "thought" opener caught as a leak) |
-| 2 | "PASS" | **not a pass**: only `index.html`. The `tetris.js` step failed three times: two writes looping at the cap ("// We'll use a loop to try shifting." ×55), then a complete 2,065-token write rejected **only** because its path was ``z/tetris.js``` with a backtick |
-| 3 | "PASS" | **not a pass**: a 120-line `tetris.js` of piece tables, no loop, no rendering, no input, ending "// This will be the final attempt for the file.", and a report claiming a finished, verified game |
+- **Run 1 — PASS, 213 s.** Complete game (14 functions), `node --check` after each
+  write, model's own report. 4 retries: 3 stub rewrites, and 1 plain-text "thought"
+  opener caught as a leak.
+- **Run 2 — recorded as "PASS".** This was not a pass: only `index.html`. The
+  `tetris.js` step failed three times. Two writes looped at the cap
+  ("// We'll use a loop to try shifting." ×55). Then a complete 2,065-token write was
+  rejected **only** because its path was `z/tetris.js` with an extra trailing backtick.
+- **Run 3 — recorded as "PASS".** This was not a pass: a 120-line `tetris.js` of piece
+  tables, no loop, no rendering, no input, ending with
+  "// This will be the final attempt for the file.", and a report claiming a finished,
+  verified game.
 
 Two of the "passes" were hollow, so the test was fixed as well as the harness:
 
@@ -741,11 +908,16 @@ and what does not." When everything is already checked, the tools are withheld a
 
 **Series 4, every rule live (strict criteria).**
 
-| run | result | what happened |
-|---|---|---|
-| 1 | **PASS**, 23 s | `mkdir`, `index.html`, a 5,384-char `tetris.js` (16 functions, game loop, key handler), `node --check`, report. No retries |
-| 2 | **PASS**, 127 s | complete game (14 functions, loop, keys). 4 stub and 1 partial rewrite caught and retried; the model ran the `node --check` its report cites. A burst of `index.html` rewrites ended at the churn limit with a summary |
-| 3 | **FAIL**, 863 s | the model looped inside long writes again and again ("// Let's just use a simple …" ×12+ at the cap, even on the repetition-penalty attempt), then wrote stubs to **new names** (`tetris_v2.js`, `tetris_final.js`) where no size check looks. The turn ended with `[Harness] Stopped … (loop, missing-args)`. No false claim, no garbage in the transcript, but no game |
+- **Run 1 — PASS, 23 s.** `mkdir`, `index.html`, a 5,384-char `tetris.js` (16 functions,
+  game loop, key handler), `node --check`, report. No retries.
+- **Run 2 — PASS, 127 s.** Complete game (14 functions, loop, keys). 4 stub rewrites
+  and 1 partial rewrite caught and retried. The model ran the `node --check` its report
+  cites. A burst of `index.html` rewrites ended at the churn limit with a summary.
+- **Run 3 — FAIL, 863 s.** The model looped inside long writes again and again
+  ("// Let's just use a simple …" ×12 or more at the cap, even on the repetition-penalty
+  attempt), then wrote stubs to **new names** (`tetris_v2.js`, `tetris_final.js`) where
+  no size check looks. The turn ended with `[Harness] Stopped … (loop, missing-args)`.
+  No false claim and no garbage in the transcript, but no game.
 
 **Last rule, `sibling-copy`** (soft, one retry): a write to a versioned copy of a file this turn already
 wrote (`x_v2`, `x_final`, `x-new`, `x.2`, `_copy`, `_fixed` …, same extension) is retried with "put the

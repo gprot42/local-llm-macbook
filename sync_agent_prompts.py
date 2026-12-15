@@ -36,8 +36,9 @@ TARGETS = [
     Path("censored/deepseek-v4-flash-ds4/kilo.json"),
     Path("censored/muse-glimmer-30b-mlx/kilo.json"),
     Path("uncensored/glm-4.7-flash-heretic-30b-a3b-gguf-ollama/kilo.json"),
+    Path("uncensored/deepseek-v4-pro-qwen35-9b-heretic-gguf-llamacpp/kilo.json"),
     Path("censored/ternary-bonsai-2-27b-tensorfold/kilo.json"),
-    Path("uncensored/orcasaq-2-cyber-27b-uncensored-gguf-llamacpp/kilo.json"),
+    Path("censored/inkling-2-mini-gguf-llamacpp/kilo.json"),
     Path("uncensored/qwen4-35b-a3b-uncensored-gguf-llamacpp/kilo.json"),
 ]
 

@@ -15,7 +15,11 @@ When to pick which local stack on Apple Silicon. Pair with the port/Kilo table i
 | **Qwen 3.6 27B mtplx** | `censored/qwen3-6-27b-coder-mtplx/` | **Text only** | Coding default; native MTP heads |
 | **Qwen 3.8 27B mtplx** | `censored/archive/qwen3-8-27b-coder-mtplx/` | **Text only** | Next 27B; harness ready; weights when published |
 | **Qwen 3.8 27B TensorFold** | `censored/qwen3-8-27b-coder-tensorfold/` | **Text only** | Same 27B family via TensorFold; Vontra MLX 4-bit + DFlash2; `:8769` |
+| **Qwen3.8-Flash-Next Slotstream** | `censored/qwen3-8-flash-next-slotstream/` | **Text + image** | 125B MoE, experts streamed from SSD; ~105 GB on disk; `:8097` |
+| **Qwen 3.8 27B OBLITERATED TensorFold** | `uncensored/archived/qwen3-8-27b-obliterated-mlx-tensorfold/` | **Text only** | Archived. Same V3 4-bit weights on TensorFold + DFlash2; greedy; `:8096` |
 | **Qwen 3.8 27B OBLITERATED mtplx** | `uncensored/archived/qwen3-8-27b-obliterated-mtplx/` | **Text only** | Archived (unstable in Kilo loops); hardened Kilo proxy on :8768; mlx-4bit ~14 GB |
+| **Qwen4 35B-A3B Uncensored** | `uncensored/qwen4-35b-a3b-uncensored-gguf-llamacpp/` | **Text + image** | llama.cpp b13269; Q4_K_M 36 GB; n-gram table lazy-loaded; `:8111` |
+| **Inkling 2 Mini** | `censored/inkling-2-mini-gguf-llamacpp/` | **Text only** | Scaffolding; mainline llama.cpp ≥ b12611; `:8110` |
 | **Muse Glimmer 30B** | `censored/muse-glimmer-30b-mlx/` | **Text + image** | Meta MSL agentic 30B; mlx-vlm + official DFlash |
 | **Ternary Bonsai 2 27B** | `censored/ternary-bonsai-2-27b-gguf-llamacpp/` | **Text + image** | PrismML ternary (~1.72 bit) Qwen3.8 27B; llama.cpp fork, `:8089` |
 | **Ternary Bonsai 2 27B TensorFold** | `censored/ternary-bonsai-2-27b-tensorfold/` | **Text only** | Same model, MLX 2-bit pack on TensorFold + DFlash2; `:8091` |
@@ -31,6 +35,7 @@ When to pick which local stack on Apple Silicon. Pair with the port/Kilo table i
 | **Qwen3.5-122B Abliterated** | `uncensored/archived/qwen3.5-122b-a10b-abliterated-mlx/` | **Text only** | Large MoE AR path |
 | **Qwen3.5-122B DFlash** | `uncensored/archived/qwen3.5-122b-a10b-dflash-mlx/` | **Text only** | Same target + draft; text OpenAI server |
 | **GLM-4.7 Flash Heretic** | `uncensored/glm-4.7-flash-heretic-30b-a3b-gguf-ollama/` | **Text only** | Ollama GGUF |
+| **DS V4-Pro Qwen3.5 9B Heretic** | `uncensored/deepseek-v4-pro-qwen35-9b-heretic-gguf-llamacpp/` | **Text only** | llama.cpp GGUF; Q4_K_S ~5.6 GB; scaffolding; `:8098` |
 
 ### Related weights (not always a full stack)
 
@@ -49,8 +54,8 @@ When to pick which local stack on Apple Silicon. Pair with the port/Kilo table i
 
 | You need… | Use |
 |-----------|-----|
-| Text coding / agents | Qwen 3.6, DeepSeek, AtomicChat, Ornith, Qwen3/3.5/GLM stacks, Muse Glimmer, Bonsai TensorFold |
-| Images in Kilo (attach / paste) | **Muse Glimmer** (aligned), **Bonsai 2 GGUF** (`:8089`), **Heretic** (grafted), **JANG CRACK** (native), or **DiffusionGemma** (vision-first research) |
+| Text coding / agents | Qwen 3.6, DeepSeek, AtomicChat, Ornith, Qwen3/3.5/GLM stacks, Muse Glimmer, Bonsai TensorFold, Qwen3.8-Flash-Next Slotstream |
+| Images in Kilo (attach / paste) | **Muse Glimmer** (aligned), **Bonsai 2 GGUF** (`:8089`), **Slotstream Flash-Next** (`:8097`), **Heretic** (grafted), **JANG CRACK** (native), or **DiffusionGemma** (vision-first research) |
 | Aligned Gemma text only | **AtomicChat** — do not expect image understanding |
 | Vision weights for grafting | `mlx-community/gemma-4-31b-it-4bit`, not AtomicChat |
 | Local songs from lyrics / style | **YuE2-3B MLX** (`:8088`) |
@@ -68,7 +73,9 @@ Kilo image attach needs a **vision** stack + its server running. See [README.md]
 | Ternary Bonsai 2, smaller weights, DFlash2 | **Bonsai TensorFold** (`:8091`) | Image input (use **Bonsai GGUF** `:8089`); co-loading Qwen 3.8 TensorFold or the GGUF sibling |
 | Aligned local agents + screenshots | **Muse Glimmer 30B** (`:8087`) | Ultra-snappy loops (thinking is always on) |
 | Hard multi-file coding quality | **DeepSeek V4 Flash ds4** (`:8083`) | ≤64 GB machines; co-loading another 70+ GB model |
+| 125B Flash-Next on 16–128 GB without holding the pack resident | 🟡 **Slotstream** (`:8097`) | Fastest decode on a 128 GB Mac (a resident engine is faster); unmeasured agent quality |
 | Uncensored chat (Gemma + vision) | **Gemma Heretic** or **JANG CRACK** (`:8080`) | Unattended huge agent refactors |
+| Uncensored Qwen 3.8 27B, TensorFold | 🟡 **Qwen 3.8 OBLITERATED TensorFold** (`:8096`, DFlash2, greedy) | Co-loading aligned Qwen 3.8 TensorFold; image input |
 | Uncensored Qwen 3.8 27B (MTP) | 📦🟡 **Qwen 3.8 OBLITERATED** (archived, **unstable**) | Kilo hangs; aligned refusals |
 | Uncensored dense Qwen | **Qwen3-32B Heretic** (`:8084`) | Expecting Qwen3.6 / MTP speed |
 | Uncensored big MoE (quality) | **Qwen3.5-122B Abliterated** (`:8085`) | RAM ≪ 128 GB; snappy loops |
@@ -152,6 +159,32 @@ Kilo image attach needs a **vision** stack + its server running. See [README.md]
 - Image input
 - The mtplx / mlx-community quant (different conversion; not this folder's default)
 - Co-loading with Qwen 3.6 or Qwen 3.8 mtplx on 128 GB
+
+---
+
+### Qwen3.8-Flash-Next — Slotstream (`censored/qwen3-8-flash-next-slotstream/`)
+
+| | |
+|--|--|
+| **Role** | 🟡 **125B MoE** streamed from SSD. Harness ready; live gate not run in this repo |
+| **Modality** | **Text + image** (vision encoder loads on first image; no accuracy bench here) |
+| **Engine / size** | Slotstream v0.2.30 · `qwen3.8-flash-next:4bit` · ~105 GB on disk. `doctor` on this Mac with 52.7 GB reclaimable: auto plan 45.9 GB, est. ~11 tok/s. Start-script ceiling 64 GB |
+| **API** | `:8097/v1` (proxy → `:8107`) · Kilo: `slotstream/qwen3.8-flash-next:4bit` |
+| **Harness** | `loop_proxy.py` + `test_harness.py` (`--gate` on post-start) |
+| **Context** | Server default 262144 (what `doctor` picked on this 128 GB Mac). Client limit 65536 / output 8192 |
+
+**Good for**
+
+- Running the 105 GB Flash-Next pack when you do not want ~75 GB resident
+- 16–64 GB Macs, which are Slotstream's target, and a 128 GB Mac that wants a cap
+- Kilo or OpenCode through the loop proxy (repeat guard), not raw `:11434`
+
+**Not good for**
+
+- The fastest decode on 128 GB (a resident engine wins once the pack fits)
+- Treating upstream's 20.91–23.69 tok/s (48 GB M5 Pro, 33 GB budget) as this machine's number
+- Co-loading another large model under the 64 GB ceiling
+- Binding `:11434` (Ollama)
 
 ---
 
@@ -350,6 +383,31 @@ Kilo image attach needs a **vision** stack + its server running. See [README.md]
 
 ## Uncensored
 
+### Qwen 3.8 27B OBLITERATED — TensorFold (`uncensored/archived/qwen3-8-27b-obliterated-mlx-tensorfold/`) — archived
+
+| | |
+|--|--|
+| **Role** | 🟡 Uncensored Qwen 3.8 27B on TensorFold (DFlash2, exact verify, greedy) |
+| **Modality** | **Text only** |
+| **Engine / size** | TensorFold 0.3.4.1 · local V3 MLX 4-bit ~14 GB + drafter `z-lab/Qwen3.8-27B-DFlash2` ~3.8 GB |
+| **API** | `:8096/v1` · Kilo: `tensorfold-qwen38-obl/qwen3.8-27b-obliterated-tensorfold` |
+| **Harness** | `loop_proxy.py` on `:8096`, `test_harness.py --gate` after start |
+| **Sampling** | Greedy `temperature=0`. No frequency penalty (TensorFold has no such flag). Kilo context cap 49152 |
+
+**Good for**
+
+- Uncensored Qwen 3.8 27B when you want the TensorFold lane instead of mtplx MTP
+- Reusing the V3 4-bit convert already on disk (the setup script symlinks it)
+
+**Not good for**
+
+- A proven daily Kilo driver (the mtplx sibling was archived for agent loops; this stack's live gate has not been run yet)
+- Aligned coding (use `censored/qwen3-8-27b-coder-tensorfold/`)
+- Co-loading aligned Qwen 3.8 TensorFold on 128 GB
+- Image input
+
+---
+
 ### Qwen 3.8 27B OBLITERATED — mtplx (`uncensored/archived/qwen3-8-27b-obliterated-mtplx/`) — archived
 
 | | |
@@ -512,6 +570,29 @@ Kilo image attach needs a **vision** stack + its server running. See [README.md]
 
 ---
 
+### DS V4-Pro Qwen3.5 9B Heretic (`uncensored/deepseek-v4-pro-qwen35-9b-heretic-gguf-llamacpp/`)
+
+| | |
+|--|--|
+| **Role** | 🟡 Uncensored 9B reasoning distill (llama.cpp). Scaffolding — weights not pulled |
+| **Modality** | **Text only** (optional `mmproj` via `--mmproj`) |
+| **Engine / size** | Prism llama.cpp GGUF · default i1 Q4_K_S ~5.6 GB file |
+| **API** | `:8098/v1` (engine `:8108`) · Kilo: `dsv4p9b/deepseek-v4-pro-qwen35-9b-heretic` |
+
+Heretic of [Jackrong/DeepSeek-V4-Pro-Qwen3.5-9B](https://huggingface.co/Jackrong/DeepSeek-V4-Pro-Qwen3.5-9B): Qwen3.5-9B, not DeepSeek V4. BF16 card reports 3/100 refusals (KL 0.0422). The tweet’s 5.6 GB is the Q4_K_S file, not RAM.
+
+**Good for**
+
+- A small uncensored local model on this 128 GB Mac
+- STEM-style reasoning once the GGUF is actually served
+
+**Not good for**
+
+- A 5 GB laptop claim (KV cache and the runtime sit on top of the 5.6 GB file)
+- Replacing Qwen 3.6 27B or DeepSeek V4 Flash for coding agents — not measured here
+
+---
+
 ## DFlash (`z-lab/Qwen3.5-122B-A10B-DFlash`)
 
 [HF: z-lab/Qwen3.5-122B-A10B-DFlash](https://huggingface.co/z-lab/Qwen3.5-122B-A10B-DFlash) is a **~0.8B / ~1.5 GB draft** for **block-diffusion speculative decoding** — not a standalone chat model.
@@ -542,7 +623,7 @@ Use **`:8085`** for plain AR abliterated 122B; use **`:8086`** when you want DFl
 |---------|------------------|
 | **~128 GB** | All stacks; never two huge models resident |
 | **~80 GB** | Skip full DeepSeek 2bit-DQ; prefer ds4 q2 carefully or Qwen/Gemma/GLM |
-| **≤64 GB** | Qwen 3.6, Qwen3-32B, Gemma, GLM, Ornith — not 122B / full DeepSeek |
+| **≤64 GB** | Qwen 3.6, Qwen3-32B, Gemma, GLM, Ornith, **Slotstream Flash-Next** — not 122B / full DeepSeek / resident Flash-Next |
 
 ---
 

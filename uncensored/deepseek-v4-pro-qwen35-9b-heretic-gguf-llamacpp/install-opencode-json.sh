@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # =============================================================================
-# install-opencode-json.sh — Sync OrcaSAQ-2 Cyber 27B into OpenCode config
+# install-opencode-json.sh — Sync DeepSeek-V4-Pro-Qwen3.5-9B Heretic into OpenCode
 #
-# Merges the orcasaq provider from ./opencode.json into
+# Merges the dsv4p9b provider from ./opencode.json into
 # ~/.config/opencode/opencode.json (preserves your other providers).
-# Sets model + small_model to orcasaq/orca and installs the
-# build agent's prompt (anti-loop rules); other agent settings are untouched.
+# Sets model + small_model to dsv4p9b/deepseek-v4-pro-qwen35-9b-heretic and
+# installs the build agent's prompt (anti-loop rules); other agent settings
+# are untouched.
 #
 # Usage:
 #   ./install-opencode-json.sh              # merge provider (backs up existing)
@@ -21,7 +22,7 @@ DEST_DIR="${HOME}/.config/opencode"
 DEST="${DEST_DIR}/opencode.json"
 FORCE=false
 LAUNCH=false
-PROVIDER_ID="orcasaq"
+PROVIDER_ID="dsv4p9b"
 
 for arg in "$@"; do
     case "$arg" in

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "model": "slotstream/qwen3.8-flash-next:4bit",
+  "permission": {
+    "read": "allow",
+    "edit": "allow",
+    "glob": "allow",
+    "bash": {
+      "*": "ask",
+      "ls *": "allow",
+      "pwd *": "allow",
+      "cat *": "allow",
+      "head *": "allow",
+      "tail *": "allow",
+      "less *": "allow",
+      "tree *": "allow",
+      "echo *": "allow",
+      "wc *": "allow",
+      "which *": "allow",
+      "type *": "allow",
+      "file *": "allow",
+      "diff *": "allow",
+      "touch *": "allow",
+      "mkdir *": "allow",
+      "cp *": "allow",
+      "mv *": "allow",
+      "tsc *": "allow",
+      "tsgo *": "allow",
+      "tar *": "allow",
+      "unzip *": "allow",
+      "gzip *": "allow",
+      "gunzip *": "allow",
+      "adb *": "allow"
+    }
+  },
+  "provider": {
+    "slotstream": {
+      "name": "Slotstream Qwen3.8-Flash-Next (local)",
+      "options": {
+        "apiKey": "local",
+        "baseURL": "http://127.0.0.1:8097/v1",
+        "timeout": 900000,
+        "headerTimeout": 600000,
+        "chunkTimeout": 300000
+      },
+      "models": {
+        "qwen3.8-flash-next:4bit": {
+          "name": "Qwen3.8-Flash-Next 4-bit — Slotstream (SSD experts)",
+          "tool_call": true,
+          "attachment": true,
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
+        }
+      }
+    }
+  }
+}

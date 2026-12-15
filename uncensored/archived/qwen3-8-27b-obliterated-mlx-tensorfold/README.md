@@ -4,7 +4,7 @@ Uncensored **Qwen3.8-27B V3** ([OBLITERATUS](https://huggingface.co/OBLITERATUS/
 
 TensorFold 1.0+ is a **native Zig binary** installed with Homebrew — it is no longer pip-installable, and there is no venv. The loop proxy and harness run on the system `python3` (standard library only). The OBLITERATED checkpoint's own chat template renders no tools, so the stack ships a Qwen3 tool-capable template (`chat_template_tools.jinja`, XML tool format) and passes it with `--chat-template`; without it, tool calls never reach the model.
 
-The archived mtplx stack stays at [`../archived/qwen3-8-27b-obliterated-mtplx/`](../archived/qwen3-8-27b-obliterated-mtplx/) (`:8768`). This folder does not copy the ~14 GB shards. `./1_setup_download.sh` symlinks `models/mlx-4bit` at the convert that already lives under the autosaddler tree.
+The archived mtplx stack stays at [`../qwen3-8-27b-obliterated-mtplx/`](../qwen3-8-27b-obliterated-mtplx/) (`:8768`). This folder does not copy the ~14 GB shards. `./1_setup_download.sh` symlinks `models/mlx-4bit` at the convert that already lives under the autosaddler tree.
 
 **Port `:8096`** (loop proxy) → engine `:8106`. Do not bind `:8080`. Do not co-load the aligned Qwen 3.8 TensorFold server on `:8769`.
 
@@ -124,6 +124,6 @@ Exit codes: `0` pass, `1` hard fail, `2` unreachable.
 Do not `mtplx pull OBLITERATUS/Qwen3.8-27B-OBLITERATED`. If the symlink target is missing, build the quant from the archived stack and re-run setup:
 
 ```bash
-../archived/qwen3-8-27b-obliterated-mtplx/1_setup_download.sh
+../qwen3-8-27b-obliterated-mtplx/1_setup_download.sh
 ./1_setup_download.sh
 ```
