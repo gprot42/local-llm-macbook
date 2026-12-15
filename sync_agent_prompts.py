@@ -38,6 +38,7 @@ TARGETS = [
     Path("uncensored/glm-4.7-flash-heretic-30b-a3b-gguf-ollama/kilo.json"),
     Path("censored/ternary-bonsai-2-27b-tensorfold/kilo.json"),
     Path("uncensored/orcasaq-2-cyber-27b-uncensored-gguf-llamacpp/kilo.json"),
+    Path("uncensored/qwen4-35b-a3b-uncensored-gguf-llamacpp/kilo.json"),
 ]
 
 

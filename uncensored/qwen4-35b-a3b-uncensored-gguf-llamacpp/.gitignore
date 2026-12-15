@@ -1,0 +1,6 @@
+engine/
+models/
+venv/
+__pycache__/
+.qwen4unc_config
+.qwen4unc_*.pid
