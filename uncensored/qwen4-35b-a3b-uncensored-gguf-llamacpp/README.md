@@ -15,7 +15,7 @@ The model is [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (35
 ./3_stop_llama.sh              # stop
 ```
 
-Then run `opencode`. It opens on this model; in the model list it is **Qwen4-35B-A3B Uncensored (llama.cpp, local :8111)** → **Qwen4 35B-A3B Uncensored — no thinking** (`qwen4unc/qwen4-35b-a3b-uncensored`).
+Then run `opencode`. It opens on this model; in the model list it is **Qwen4-35B-A3B Uncensored (llama.cpp, local :8111)** → **Qwen4 35B-A3B Uncensored (thinking: set by 2_start_llama.sh)** (`qwen4unc/qwen4-35b-a3b-uncensored`).
 
 The download is about 36 GiB and takes around 40 minutes at 16 MiB/s. Keep the laptop awake for it: a lid-close sleep at 80% aborted the first attempt here and the partial file was discarded, so the whole file had to be fetched again.
 
@@ -77,6 +77,8 @@ MTP speculative decoding uses the card's flags, `--spec-type draft-mtp --spec-dr
 
 Reasoning is **off** by default (`--reasoning off`): tool calls come back directly and fast, which suits OpenCode. `--think` turns it on at effort `high` (the model's own default) with an 8192-token budget; `--effort low|xhigh` and `--think-budget N` adjust it.
 
+The OpenCode label does not change with the mode: thinking is a server setting, so the entry reads "thinking: set by 2_start_llama.sh" either way. When the server runs with `--think`, OpenCode shows the thinking blocks.
+
 Sampling is Qwen's card preset:
 
 | | temp | top-p | top-k | presence |
@@ -114,7 +116,7 @@ All on 2026-12-14 with the default configuration unless noted:
 ## Not done
 
 - Refusal behaviour was not re-measured here; the numbers above are the publisher's.
-- Reasoning-on mode (`--think`) starts from the documented flags but was not exercised in these tests.
+- Reasoning-on mode (`--think`) was checked with one short OpenCode task (thinking blocks shown, file written and run); it has not had a long session.
 - No long multi-hour agent session yet, so stability over a long run is unmeasured. The context default (131072) and the client caps are chosen, not tuned.
 - If the engine crashes it is not restarted automatically; run `./2_start_llama.sh` again (it cleans up a half-running stack first).
 - llama.cpp logs "Flash Attention over K/V rows not supported, set to disabled" for this architecture at load. It is a warning; the server runs.

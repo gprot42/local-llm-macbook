@@ -71,8 +71,11 @@
       },
       "models": {
         "qwen4-35b-a3b-uncensored": {
-          "name": "Qwen4 35B-A3B Uncensored — no thinking",
-          "reasoning": false,
+          "name": "Qwen4 35B-A3B Uncensored (thinking: set by 2_start_llama.sh)",
+          "reasoning": true,
+          "interleaved": {
+            "field": "reasoning_content"
+          },
           "tool_call": true,
           "temperature": false,
           "limit": {
